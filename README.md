@@ -33,6 +33,12 @@ beetfs:
     path_format: '%first{$albumartist}/$album%aunique{} ($year)/%if{$multidisc,$disc-}$track $title'
 ```
 
+## What the mount serves
+
+Files are served with the tags from the beets library, while their audio is read straight from the source file. beetfs can rewrite the tags of FLAC and MP3 files. Files of other formats are listed and play normally, but keep the tags they already have, and a warning is logged when such a file is first read. A FLAC or MP3 file beetfs can't parse, such as a FLAC with an ID3 tag in front of it, is likewise served unchanged with its own tags, with a warning naming the file.
+
+The mount is read-only: writing, renaming or deleting through it fails with "Read-only file system", so nothing reaching the mount, a Samba share for example, can change the music or the library.
+
 ## Mounting
 
 To mount the filesystem, simply give the mountpoint as an argument to `beet mount`, e.g. `beet mount ~/Music/beetfs`. A beets query can optionally be passed with `-q` to filter the database, e.g. `beet mount -q 'soundtrack:1' ~/Music/Soundtracks`
@@ -70,7 +76,7 @@ To rebuild straight away, e.g. without automatic reloading, send the mount proce
 ```
 pkill -HUP -f 'beet mount'
 ```
-Each mount rebuilds its tree in the background, keeps serving the old one meanwhile, and swaps the new one in. The mount stays in place, so music players, Samba and shells `cd`'d into it carry on without noticing, apart from seeing the changes. The log shows how many files were added, removed, moved and retagged.
+Each mount rebuilds its tree in the background, keeps serving the old one meanwhile, and swaps the new one in. The mount stays in place, so music players, Samba and shells `cd`'d into it carry on without noticing, apart from seeing the changes. The log shows how many files were added, removed, moved and retagged. If a rebuild fails, the mount keeps serving the old tree and logs the error.
 
 A reload keeps the beets config that was loaded at mount time, so after changing path formats or other settings, unmount and run `beet mount` again. Inode numbers come from the beets item ids and the directory paths, so they stay the same across reloads and remounts: tools that track files by inode (backup tools, NFS exports) don't see the whole library as changed.
 
