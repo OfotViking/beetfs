@@ -19,6 +19,7 @@ plugins: beetfs inline
 item_fields:
     multidisc: 1 if disctotal > 1 else 0
 ```
+Name the disc folders `Disc $disc` rather than just `$disc` (`%if{$multidisc,Disc $disc}`) if a music server such as Jellyfin reads the mount: it only treats subfolders as discs of one album when they are named like `Disc 1` or `CD 1`, and otherwise lists each disc as a separate album.
 
 Without `beetfs.paths`, the mount uses beets' own `paths`. `path_format: <format>` is a shorthand for `paths` with only a `default`:
 ```
@@ -175,6 +176,8 @@ Each directory holding an album's tracks (or a single singleton) gets a `cover.j
 1. the art beets has for the album (`artpath`, e.g. from the `fetchart` plugin)
 2. a cover file next to the music (`cover`, `folder`, `front` or `album` `.jpg`/`.jpeg`/`.png`)
 3. art embedded in one of the album's files
+
+When an album's tracks are split into disc folders, the album's folder gets the same cover too, so players that show a cover per folder (such as Jellyfin) show it for the album.
 
 Changes show up within five minutes, without remounting.
 
