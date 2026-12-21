@@ -153,6 +153,21 @@ def tags_digest(tags):
     """a compact fingerprint of an item's tags, used as part of the header cache key"""
     return hashlib.blake2b(repr(sorted(tags.items())).encode(), digest_size=16).digest()
 
+def skip_id3v2(f):
+    """the offset just past the ID3v2 tags at the start of the open file f (0 if it
+    has none); several tags in a row are all skipped"""
+    cursor = 0
+    while True:
+        f.seek(cursor)
+        tag_header = f.read(10)
+        if len(tag_header) < 10 or tag_header[:3] != b'ID3':
+            return cursor
+        size = 0
+        for byte in tag_header[6:10]: # syncsafe: 7 bits per byte
+            size = size << 7 | byte & 0x7F
+        footer = 10 if tag_header[5] & 0x10 else 0
+        cursor += 10 + size + footer
+
 def record_tag_changes(digests, library_ids):
     """when the served tags of each item in digests (item id -> tags_digest) last
     changed, as item id -> time, or 0 if not since beetfs first saw the item; blocking.
@@ -755,7 +770,11 @@ class Operations(pyfuse3.Operations): # pylint: disable=too-many-instance-attrib
     def create_header(self, item, tags, data_start):
         """rewrites the metadata before data_start in the source file with tags"""
         with open(item.path, 'rb') as f:
-            source_header = f.read(data_start)
+            # an ID3 tag in front of a FLAC is left out: mutagen would take the file for
+            # an mp3, and beets' tags replace it anyway
+            skip = skip_id3v2(f) if item.format == 'FLAC' else 0
+            f.seek(skip)
+            source_header = f.read(data_start - skip)
             # mutagen needs a few mp3 frames after the ID3 tag to recognise the file
             audio_frames = f.read(4096) if item.format == 'MP3' else b''
         header = self.create_general_header(tags, BytesIO(source_header + audio_frames))
@@ -779,14 +798,20 @@ class Operations(pyfuse3.Operations): # pylint: disable=too-many-instance-attrib
     def find_flac_data_start(self, item):
         """finds the offset in a source flac where the audio frames begin"""
         with open(item.path, 'rb') as bfile:
-            cursor = 4 # first 4 bytes are 'fLaC'
+            cursor = skip_id3v2(bfile) # some FLACs carry an ID3 tag in front of 'fLaC'
+            bfile.seek(cursor)
+            if bfile.read(4) != b'fLaC':
+                raise ValueError(f'no FLAC stream marker at byte {cursor}')
+            cursor += 4
             done = False
             while not done:
-                bfile.seek(cursor)
-                block_header = int(bfile.read(1).hex(), 16)
-                length = int(bfile.read(3).hex(), 16)
+                block = bfile.read(4)
+                if len(block) < 4:
+                    raise ValueError('FLAC metadata blocks run past the end of the file')
+                length = int.from_bytes(block[1:4], 'big')
                 cursor += 4 + length
-                done = block_header & 128 != 0
+                bfile.seek(cursor)
+                done = block[0] & 128 != 0 # last-metadata-block flag
             return cursor
 
     def find_data_start(self, item):

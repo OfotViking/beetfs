@@ -35,7 +35,7 @@ beetfs:
 
 ## What the mount serves
 
-Files are served with the tags from the beets library, while their audio is read straight from the source file. beetfs can rewrite the tags of FLAC and MP3 files. Files of other formats are listed and play normally, but keep the tags they already have, and a warning is logged when such a file is first read. A FLAC or MP3 file beetfs can't parse, such as a FLAC with an ID3 tag in front of it, is likewise served unchanged with its own tags, with a warning naming the file.
+Files are served with the tags from the beets library, while their audio is read straight from the source file. beetfs can rewrite the tags of FLAC and MP3 files. Files of other formats are listed and play normally, but keep the tags they already have, and a warning is logged when such a file is first read. An ID3 tag in front of a FLAC file, which some rippers add, is left out of the served file, which then carries beets' tags like any other FLAC. A FLAC or MP3 file beetfs can't parse is served unchanged with its own tags, with a warning naming the file.
 
 The mount is read-only: writing, renaming or deleting through it fails with "Read-only file system", so nothing reaching the mount, a Samba share for example, can change the music or the library.
 
