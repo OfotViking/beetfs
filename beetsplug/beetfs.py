@@ -670,6 +670,20 @@ class Operations(pyfuse3.Operations): # pylint: disable=too-many-instance-attrib
                     break
         return art
 
+    async def disc_folder_tracks(self, dir_inode):
+        """the (item id, album id) rows of the tracks one level down, if dir_inode is the
+        folder of a multi-disc album split into disc folders, so it gets the album's
+        cover too; otherwise (e.g. an artist's folder) an empty list"""
+        rows = self.inode_query('''SELECT track.item_id, track.album_id
+                                   FROM inodes AS disc JOIN inodes AS track ON track.parent = disc.inode
+                                   WHERE disc.parent = ? AND disc.item_id IS NULL
+                                         AND track.item_id IS NOT NULL
+                                   ORDER BY disc.rowid, track.rowid''', (dir_inode, ))
+        if not rows or rows[0][1] is None or len({album_id for _, album_id in rows}) != 1:
+            return []
+        item = await self.in_thread(self.library.get_item, rows[0][0])
+        return rows if item is not None and item.disctotal > 1 else []
+
     async def find_album_art(self, dir_inode):
         """finds cover art for a directory that directly contains items, cached per inode"""
         now = time.monotonic()
@@ -684,6 +698,8 @@ class Operations(pyfuse3.Operations): # pylint: disable=too-many-instance-attrib
         art = None
         rows = self.inode_query('''SELECT item_id, album_id FROM inodes
                                    WHERE parent = ? AND item_id IS NOT NULL''', (dir_inode, ))
+        if not rows:
+            rows = await self.disc_folder_tracks(dir_inode)
         # only a directory of one album's tracks, or of a single singleton
         albums = {album_id or ('singleton', item_id) for item_id, album_id in rows}
         if len(albums) == 1:
