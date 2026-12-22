@@ -18,7 +18,7 @@ import trio
 import pyfuse3
 from mediafile import MediaFile
 
-from beets import config
+from beets import config, plugins
 from beets.library import Album, Item, parse_query_string
 from beets.plugins import BeetsPlugin as beetsplugin
 from beets.ui import Subcommand as subcommand, UserError
@@ -70,6 +70,16 @@ def is_within(path, directory):
     """whether path is directory or inside it"""
     path, directory = os.path.abspath(path), os.path.abspath(directory)
     return os.path.commonpath([path, directory]) == directory
+
+def cache_plugin_fields():
+    """makes beets collect the fields its plugins define (e.g. by inline) only once.
+
+    beets asks every plugin again each time a field of a track or album is read, which
+    adds up to a third of the time it takes to build a tree. Plugins define their fields
+    when they are loaded, so the answer doesn't change. Only for the mount processes.
+    """
+    for name in ('item_field_getters', 'album_field_getters'):
+        setattr(plugins, name, functools.cache(getattr(plugins, name)))
 
 def redirect_album_art(art_dir):
     """makes beets keep album art in art_dir, named by album id, instead of in the
@@ -383,6 +393,7 @@ class Beetfs(beetsplugin):
                 # it stops, one must not kill the mount
                 signal.signal(signal.SIGHUP, signal.SIG_IGN)
                 try:
+                    cache_plugin_fields()
                     beetfs_operations = Operations(lib, mount, query, path_formats)
                     pyfuse3.init(beetfs_operations, mount, fuse_options)
                     trio.run(serve, beetfs_operations, auto_reload)
