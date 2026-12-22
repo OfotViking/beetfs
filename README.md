@@ -128,7 +128,7 @@ Measured with a library of 41,000 tracks, on a small virtual machine (2 cores of
 
 ## Disk usage and monitoring
 
-`df` on a mount shows the size and usage of the filesystem holding the music (beets' `directory`), so the mount only looks full when that disk really is. If the music directory can't be reached, the mount reports no blocks at all and plain `df` leaves it out.
+`df` on a mount shows the size and usage of the filesystem holding the music (beets' `directory`), so the mount only looks full when that disk really is. Music in the library that is stored outside `directory`, on another disk or server, isn't counted, so monitor that filesystem itself. If the music directory can't be reached, the mount reports no blocks at all and plain `df` leaves it out.
 
 The mounts have the type `fuse.beetfs` (in `df -T`, `findmnt` and `/proc/mounts`), so monitoring that finds filesystems by itself can skip them by type. In Zabbix, add `fuse.beetfs` to the host's `{$VFS.FS.FSTYPE.NOT_MATCHES}` macro, keeping the template's default patterns in the regex, since a host macro replaces the template's value rather than adding to it.
 
@@ -246,3 +246,11 @@ pipx inject --force beets git+https://github.com/OfotViking/beetfs
 or with pip: `pip install git+https://github.com/OfotViking/beetfs`. (The `beets-beetfs` package on PyPI is the upstream version, without this fork's changes.) pyfuse3 needs the libfuse3 headers to build (`libfuse3-dev`/`fuse3-devel`) and the fuse3 runtime to mount.
 
 Then add `beetfs` to `plugins` in your `config.yaml` along with the options above. To check which copy beets loads: `beet config -p` shows your config, and `python -c "import beetsplug.beetfs as b; print(b.__file__)"` (run with beets' Python, e.g. `~/.local/pipx/venvs/beets/bin/python`) shows the plugin file.
+
+## Credits
+
+The original beetFs was written in 2010 by Martin Eve, with changes by Adrian Sampson, the creator of beets. Johannes Baiter published it as [jbaiter/beetfs](https://github.com/jbaiter/beetfs) in 2013. In 2020 Drew Abbott started a [rewrite for beets](https://github.com/Abbotta4/beetfs), which this fork by [OfotViking](https://github.com/OfotViking) builds on. It is made possible by [beets](https://beets.io), [mediafile](https://github.com/beetbox/mediafile), [pyfuse3](https://github.com/libfuse/pyfuse3) and [Trio](https://github.com/python-trio/trio).
+
+The features of this fork are shaped by my own needs, and it is tested on my real music library of about 41,000 tracks, served to Jellyfin, Lyrion Music Server and Samba. Most of the changes were written with AI-assisted tools ([Claude Code](https://claude.com/claude-code)).
+
+beetfs is released under the [MIT license](LICENSE).
