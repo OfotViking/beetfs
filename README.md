@@ -33,6 +33,21 @@ beetfs:
     path_format: '%first{$albumartist}/$album%aunique{} ($year)/%if{$multidisc,$disc-}$track $title'
 ```
 
+### Several editions of an album
+
+`%aunique{}` only adds something to the name when albums share the same artist and title. It takes the first field from a list that tells them apart, by default `albumtype year label catalognum albumdisambig releasegroupdisambig`. To prefer the edition's description from MusicBrainz where it has one ("deluxe edition"), then the release year or the catalogue number, put this in the top level of your `config.yaml`:
+```
+aunique:
+    disambiguators: albumdisambig year catalognum label albumtype
+```
+By default beets also treats another edition as a duplicate when you import it, and `beet import -q` skips it. To have it only treat albums with the same catalogue number as duplicates:
+```
+import:
+    duplicate_keys:
+        album: albumartist album catalognum
+```
+Don't use `mb_albumid` there: beets doesn't fill it in until after the check, so no duplicates would be found at all.
+
 ## What the mount serves
 
 Files are served with the tags from the beets library, while their audio is read straight from the source file. beetfs can rewrite the tags of FLAC and MP3 files. Files of other formats are listed and play normally, but keep the tags they already have, and a warning is logged when such a file is first read. An ID3 tag in front of a FLAC file, which some rippers add, is left out of the served file, which then carries beets' tags like any other FLAC. A FLAC or MP3 file beetfs can't parse is served unchanged with its own tags, with a warning naming the file.
@@ -85,6 +100,31 @@ A reload keeps the beets config that was loaded at mount time, so after changing
 A file's modification time is its source file's, or the time its tags last changed in beets if that is later. So when beets only changes `library.db` (`write: no`, or music that must stay untouched), music servers and other tools that rescan files by modification time still pick up the edit, without a full rescan. The folders above the file get the newer time too.
 
 A tag change is noticed when the tree is rebuilt, so about a minute after `beet modify` (see above). beetfs remembers each track's tags and when they last changed in `beetfs.db` next to the beets config (`~/.config/beets/beetfs.db`), so the times stay the same across remounts, and mounts share it. The first time, every file keeps its source time. If the file can't be used, beetfs logs a warning and serves the source times.
+
+### "database is locked"
+
+At the start of a rebuild, beetfs reads every track from `library.db`, and beets can't write to it meanwhile. That took about 2 seconds for 21,000 tracks on an idle server, but takes longer when the machine is busy or swapping. beets gives up after 5 seconds by default, so a long `beet import`, `beet modify` or anything else that writes to the library can fail with `sqlite3.OperationalError: database is locked`. Let beets wait longer, in the top level of your `config.yaml` (not under `beetfs`):
+```
+timeout: 600     # seconds
+```
+An import that was interrupted this way can simply be run again; with `incremental: yes` it passes over the albums that are already done.
+
+## Performance
+
+Measured with a library of 41,000 tracks, on a small virtual machine (2 cores of a Xeon E-2176G, 3.9 GB of memory) with the music on sshfs:
+
+| | |
+|---|---|
+| Building the tree when mounting | 55 to 60 seconds |
+| Rebuilding it after a change | about 55 seconds |
+| Memory after mounting | 1.0 GB |
+| Memory after a rebuild | 1.6 GB |
+
+- **Memory** matters most. A rebuild loads the whole library while the old tree is still in use, and the process keeps most of that memory afterwards, but it doesn't keep growing with every rebuild. Without enough memory the machine starts swapping and rebuilds get much slower: with 1.9 GB, the same library usually took minutes, and up to 25 minutes during a large import. Plan for about 4 GB for a library of this size.
+- **Restarting** beetfs (`sudo systemctl restart beetfs`) brings its memory back to what it was after mounting, but interrupts whatever is playing from the mount until the tree is built. Each mountpoint has its own process and tree, so several mounts multiply the memory needed.
+- **Rebuilds** use one core and don't read the music files, so slow storage doesn't affect them. The mount keeps serving the old tree meanwhile.
+- **Large imports** cause a rebuild whenever `library.db` is left alone for a minute, which also happens in the middle of an import when lookups are slow. To avoid that, raise `auto_reload` or turn it off, and reload once at the end.
+- **Temporary covers**: `fetchart` can leave its temporary files in `/tmp/beets`. Where `/tmp` is held in memory (tmpfs, the default on Debian 13), a large import can fill it. Delete that folder when no beets command is running.
 
 ## Disk usage and monitoring
 
