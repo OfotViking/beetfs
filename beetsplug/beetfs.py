@@ -509,6 +509,10 @@ class Operations(pyfuse3.Operations): # pylint: disable=too-many-instance-attrib
         """builds a new inode table from the items matching the mount's query and returns
         it; blocking, runs in a worker thread on a reload"""
         beetfs_logger.info("Building inode tree for {}...", self.mountpoint)
+        # beets remembers what %aunique gave each album, and only forgets it when this
+        # process changes the library. Other beets commands do that here, so forget it,
+        # or an album keeps its old name when another edition of it is added.
+        self.library._memotable = {} # pylint: disable=protected-access
         # queried from the event loop thread, while a reload builds it in a worker thread
         db = sqlite3.connect(':memory:', check_same_thread=False)
         digests = {}
